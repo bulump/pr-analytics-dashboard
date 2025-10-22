@@ -3,7 +3,7 @@ GitHub API Connector
 Fetches pull request data and metrics from GitHub repositories.
 """
 from github import Github
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Any
 import os
 
@@ -31,19 +31,23 @@ class GitHubConnector:
         """
         try:
             repo = self.client.get_repo(repo_name)
-            cutoff_date = datetime.now() - timedelta(days=days)
+            cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
-            # Fetch closed PRs from the last N days
-            pulls = repo.get_pulls(state='closed', sort='updated', direction='desc')
+            # Fetch all PRs (open and closed) from the last N days
+            pulls = repo.get_pulls(state='all', sort='updated', direction='desc')
 
             pr_data = []
             for pr in pulls:
                 if pr.updated_at < cutoff_date:
                     break
 
+                # Only analyze PRs that were created within our timeframe
+                if pr.created_at < cutoff_date:
+                    continue
+
                 # Calculate time metrics
                 created_at = pr.created_at
-                closed_at = pr.closed_at or datetime.now()
+                closed_at = pr.closed_at or datetime.now(timezone.utc)
 
                 # Get first review time if available
                 reviews = list(pr.get_reviews())
